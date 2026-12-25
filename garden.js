@@ -741,6 +741,10 @@
       setters.push(s => { pm.opacity = 0.5 * s.dusk * ss(0.9, 1, s.build); pools.forEach(o => { o.visible = pm.opacity > 0.01; }); bulbMat.emissiveIntensity = lerp(0.15, 5, s.dusk); });
     }
 
+    /* ---------- the worker (crew.js); the garden is complete without him ---------- */
+    const groundY = (x, z, s) => lerp(rawH(x, z), doneH(x, z), ss(0.05, 0.9, s.dig)) + (groundY.onLawn(x, z) ? 0.07 * ss(0, 0.3, s.lawn) : 0); groundY.onLawn = (x, z) => inside(LAWN, x, z);
+    const crew = window.makeCrew && opt.crew !== false ? window.makeCrew({ scene, U, groundY, span: SPANS[6], rollAt: Z_LAWN + 6.5 * STRIP }) : null;
+
     /* ---------- state ---------- */
     const materials = new Set(); scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.isMeshStandardMaterial && materials.add(m)); });
     materials.forEach(m => { m.userData.env = m.envMapIntensity; });
@@ -777,14 +781,14 @@
     function render(t) {
       U.time.value = t;
       if (state.digger > 0.01) { digPose(t); dirty = true; }
-      scene.userData.fly(t); scene.userData.life(t);
+      scene.userData.fly(t); scene.userData.life(t); crew?.update(t, state);
       if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; }
       renderer.render(scene, cam);
     }
     set({});
     /* after the browser drops and returns the graphics context */
     function restore() { scene.environment = sky(); dirty = true; }
-    return { set, view, render, project, resize, restore, state, eye, renderer, scene, camera: cam };
+    return { set, view, render, project, resize, restore, crew, state, eye, renderer, scene, camera: cam };
   };
 
   /* clipped shrubs [x, z, radius] and spots reserved for feature plants */

@@ -1,6 +1,8 @@
 /* page.js
    Ties the page to the 3D garden: scrolling builds it, the quote form rebuilds it. The page reads fine without any of this. */
 {
+  /* the man in the Landscape Experts t-shirt: set this to false to take him off the site */
+  const CREW = true;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
   const ss = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -97,6 +99,14 @@
     s.dusk = mix(mix(base, base * 0.45, r), 1, ss(0.45, 1.1, a[5]));
     return s;
   }
+  /* which job the worker is on at each point of the story; '' means he is off screen */
+  const jobFor = (a, dusk) => (a[5] > 0.28 ? (dusk > 0.62 ? 'hose' : 'prune') : a[4] > 0.8 ? 'mow' : a[4] > 0.7 ? '' : a[4] > 0.2 ? 'roll' : a[3] > 0.55 ? 'pave' : a[3] > 0.12 ? '' : a[2] > 0.3 ? 'pipe' : a[1] > 0.3 ? 'shovel' : a[0] > 0.66 ? 'plan' : a[0] > 0.1 ? '' : 'host');
+  /* in the quote form he does whatever was ticked last, or waves while he waits */
+  let ticked = [];
+  function chosen() {
+    ticked = ticked.filter(on).concat(needs.filter(k => on(k) && !ticked.includes(k))); const k = ticked[ticked.length - 1];
+    return { design: 'plan', dig: 'shovel', water: 'pipe', build: 'pave', lawn: on('dig') ? 'hose' : 'mow', care: 'prune' }[k] || 'wave';
+  }
   function wish(base) {
     const [design, dig, water, build, lawn, care] = needs.map(on).map(Number), any = dig || water || build || lawn || care;
     return { setout: design, keep: design, dig: any ? 1 : 0, digger: dig, pipes: water, spray: water, build, lawn, plants: care, bloom: care, dusk: base };
@@ -106,27 +116,44 @@
   function boot() {
     const small = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
     let G = null;
-    try { if (window.createGarden) G = createGarden(canvas, { small, still: !!window.TEST }); }
+    try { if (window.createGarden) G = createGarden(canvas, { small, crew: CREW, still: !!window.TEST }); }
     catch (e) { console.warn('3D is off:', e.message); }
     if (!G) { root.classList.add('flat'); return; }
     /* camera for the hero, each step, and the quote form */
     const EYE = [[-0.5, 0.47, 1], [-0.42, 0.66, 1], [-0.66, 0.46, 1], [-0.24, 0.52, 1.02], [-0.7, 0.42, 1], [-0.34, 0.64, 1], [-0.55, 0.36, 1.04]], ASK = [-0.46, 0.5, 1], HOME = [0, 0.35, 0];
     /* when a service is ticked, look at what it added for a moment: angle, height, zoom, then the point to look at */
-    const LOOK = { design: [-0.42, 0.74, 1.04, 0, 0.3, 0.4], dig: [-0.72, 0.42, 1.32, 0.6, 0.3, 1.8], water: [-0.2, 0.5, 1.16, 0.2, 0.2, 2], build: [-0.78, 0.38, 1.24, 0.6, 1, -0.8], lawn: [-0.3, 0.7, 1.14, 1, 0, 2.2], care: [-0.5, 0.33, 1.18, 1.2, 1.4, 0] };
-    let look = null, lookEnd = 0;
-    needs.forEach(k => $(`#n-${k}`).addEventListener('change', e => { look = e.target.checked && !calm.matches ? LOOK[k] : null; lookEnd = clock + 3.4; }));
-    /* the film: caption, seconds, page colour */
-    const REEL = [['Back to bare dirt', 1.5, ''], ['Design it', 1.7, 'chalk'], ['Dig and level', 2.2, 'clay'], ['Water first', 2.1, 'water'], ['Build it', 2.5, 'stone'], ['Roll out the lawn', 2.3, 'turf'], ['Let it grow', 2.7, 'dusk'], ['Sit back', 1.7, 'dusk'], ['', 1.4, '']];
+    const LOOK = { design: [-0.55, 0.26, 3, -1, 1.1, 2.1], dig: [-0.95, 0.28, 2.6, -0.3, 0.8, 3.8], water: [-0.2, 0.34, 2.6, 1.4, 0.6, -1], build: [-0.4, 0.34, 2.4, 0.6, 0.8, -1], lawn: [-0.4, 0.36, 1.7, 0, 0.6, 2.6], care: [-0.45, 0.26, 2.8, -3.3, 1, 4.2] }, IDLE = [-0.46, 0.3, 2.5, 0.3, 1, 2.6];
+    if (G.crew && calm.matches) G.crew.hold = 2;
+    let look = null, lookEnd = 0, since = 9;
+    needs.forEach(k => $(`#n-${k}`).addEventListener('change', e => { look = e.target.checked && !calm.matches ? LOOK[k] : null; lookEnd = clock + 3.9; }));
+    /* the film, shot by shot: caption, seconds, page colour, and the camera at the start and end (angle, height, zoom, point to look at).
+       go(q) says how far each step has got, q running from 0 to 1; step n finishes steps 1 to n-1 and plays step n. */
+    const WIDE = [-0.5, 0.47, 1, 0, 0.35, 0], step = (n, f) => q => [1, 2, 3, 4, 5, 6].map(i => (i < n ? 1.2 : i === n ? f(q) : 0)), quick = q => 1.2 * (1 - (1 - q) ** 1.6), even = q => 1.2 * q, turf = q => (q < 0.07 ? q / 0.07 * 0.22 : q < 0.76 ? 0.22 + (q - 0.07) / 0.69 * 0.48 : 0.7 + (q - 0.76) / 0.24 * 0.5);
+    const REEL = [
+      { say: "Let's build your garden", s: 3.4, c: '', from: [-0.46, 0.08, 10, 0.3, 1.82, 3.4], to: [-0.46, 0.2, 5.4, 0.4, 1.3, 3.3], go: step(1, () => 0), job: 'wave' },
+      { say: '', s: 1.1, c: 'chalk', from: [-0.48, 0.42, 1.5, 0, 0.5, 1], to: [-0.5, 0.44, 1.5, -0.4, 0.5, 1.4], go: step(1, q => 0.7 * q), job: '' },
+      { say: 'Design it', s: 3.6, c: 'chalk', from: [-0.55, 0.22, 4.6, -1, 1.2, 2.2], to: [-0.42, 0.5, 1.25, 0, 0.6, 0.6], go: step(1, q => 0.7 + 0.5 * Math.min(1, q * 1.6)) },
+      { say: 'Dig and level', s: 3.8, c: 'clay', from: [-0.95, 0.22, 4.2, -0.5, 1, 4.2], to: [-0.7, 0.42, 1.35, 0.3, 0.4, 1.4], go: step(2, quick) },
+      { say: 'Water first', s: 3.4, c: 'water', from: [-0.15, 0.28, 4.4, 1.7, 0.7, -1.3], to: [-0.2, 0.5, 1.15, 0, 0.3, 1], go: step(3, quick) },
+      { say: 'Build it', s: 4.4, c: 'stone', from: [-0.45, 0.3, 3.4, 0.7, 0.8, -1.2], to: [-0.68, 0.42, 1.15, 0.4, 0.6, -0.3], go: step(4, quick) },
+      { say: 'Roll out the lawn', s: 4.8, c: 'turf', from: [-0.36, 0.28, 3.6, 0, 0.7, 3.2], to: [-0.32, 0.56, 1.15, 0.3, 0.3, 1], go: step(5, turf), follow: true },
+      { say: 'Let it grow', s: 4.4, c: 'dusk', from: [-0.42, 0.2, 4.4, -3.6, 1.15, 4.4], to: [-0.55, 0.36, 1.05, 0, 0.5, 0.2], go: step(6, even) },
+      { say: 'Then sit back', s: 4.2, c: 'dusk', from: [-0.55, 0.36, 1.05, 0, 0.5, 0.2], to: [-0.6, 0.12, 8.4, 0.8, 1.7, 3.2], go: step(7), job: 'cheer' },
+      { say: '', s: 1.5, c: '', from: [-0.6, 0.12, 8.4, 0.8, 1.7, 3.2], to: WIDE, go: step(7), out: true, job: 'cheer' }
+    ];
     const play = $('#play'), hint = $('#hint'), resting = hint.textContent; let film = -1, shot = -1;
-    function roll(on) { film = on ? 0 : -1; shot = -1; hero.classList.toggle('playing', on); $('b', play).textContent = on ? 'Stop' : 'Watch it build'; if (!on) { hero.classList.remove('night'); hero.style.removeProperty('--field'); hint.textContent = resting; } }
+    function roll(on) { film = on ? 0 : -1; shot = -1; hero.classList.toggle('playing', on); $('.say', hero).inert = on; $('b', play).textContent = on ? 'Stop' : 'Watch it build'; if (!on) { hero.classList.remove('night'); hero.style.removeProperty('--field'); hint.textContent = resting; } }
     if (calm.matches) play.style.display = 'none'; play.addEventListener('click', () => roll(film < 0));
     /* film time to the same stage values that scrolling produces, plus how far the closing shot has run */
     function reel() {
-      let n = 0, t = film; while (n < REEL.length && t >= REEL[n][1]) t -= REEL[n++][1];
+      let n = 0, t = film; while (n < REEL.length && t >= REEL[n].s) t -= REEL[n++].s;
       if (n >= REEL.length) { roll(false); return null; }
-      const q = t / REEL[n][1];
-      if (n !== shot) { shot = n; const [say, , c] = REEL[n]; hint.textContent = say || resting; hero.classList.toggle('night', c === 'dusk'); if (c) hero.style.setProperty('--field', `var(--f-${c})`); else hero.style.removeProperty('--field'); }
-      return { a: [n ? (n > 1 ? 1.2 : 0.7 + 0.5 * q) : 0.7 * q, ...[2, 3, 4, 5, 6].map(i => (n > i ? 1.2 : n === i ? 1.2 * q : 0))], out: n === 8 ? ss(0, 1, q) : 0 };
+      const shotNow = REEL[n], q = t / shotNow.s, { say, c, from, to } = shotNow;
+      if (n !== shot) { shot = n; hint.textContent = say; hero.classList.toggle('night', c === 'dusk'); if (c) hero.style.setProperty('--field', `var(--f-${c})`); else hero.style.removeProperty('--field'); }
+      /* hold on the man first, then pull back to show what he did; the closing shot does the opposite */
+      const m = to[2] > from[2] ? ss(0, 0.6, q) : shotNow.out || !say ? ss(0, 1, q) : ss(n ? 0.4 : 0.3, 1, q), view = from.map((v, i) => mix(v, to[i], m));
+      if (shotNow.follow && G.crew?.job) view[3] = mix(G.crew.root.position.x + 0.5, to[3], m);
+      return { a: shotNow.go(q), out: shotNow.out ? ss(0, 1, q) : 0, view, job: shotNow.job };
     }
     const TAGS = { 2: [['Pop-up sprinkler', -1, 0.4, 5.6], ['Drip line for the beds', -7.05, 0.1, 2.6], ['Main line', 2.3, 0.1, -0.9]], 3: [['Water feature', 6.0, 0.85, 1.9], ['Pergola', -7.3, 2.95, -0.1], ['Sandstone steps', 2.45, 0.65, -2.4]], 5: [['Jacaranda', 6.4, 4.7, -3.0], ['Kangaroo paw', -4.75, 1.15, 5.35], ['Grass tree', -7.3, 1.35, 1.05]] };
     const tags = Object.entries(TAGS).flatMap(([i, list]) => list.map(([t, x, y, z], n) => { const el = document.createElement('span'); el.textContent = t; $('#tags').append(el); return { el, i: +i, n, p: [x, y, z] }; }));
@@ -144,6 +171,13 @@
     const stepBox = () => (narrow ? { x: 0, y: 62, w: W, h: VH * 0.43 } : { x: W * 0.385, y: 54, w: W * 0.605, h: VH - 104 });
     const askBox = () => (narrow ? { x: 0, y: 60, w: W, h: VH * 0.37 } : { x: Math.max(W * 0.47, 540), y: 60, w: W - Math.max(W * 0.47, 540) - 24, h: VH - 60 });
 
+    /* a spot in front of the near corner of the garden that stays put on screen while the garden turns */
+    const beside = () => {
+      const [across, near, size] = narrow ? [-4.6, 9.6, 4.1] : [-6.3, 9.6, 4.5], sn = Math.sin(eye.az), cs = Math.cos(eye.az), floor = Math.min(VH, hero.offsetTop + hero.offsetHeight) - (narrow ? 8 : 44); let x, z;
+      for (let n = near; n > 6; n -= 0.3) { x = sn * n + cs * across; z = cs * n - sn * across; if (G.project(x + sn * 0.7, -2.18, z + cs * 0.7)[1] < floor) break; }       // keep his shoes on the screen
+      return { x, z, y: -2.18, face: eye.az + 0.16, size };
+    };
+
     function update(dt, t) {
       const y = scrollY, a = tops.map(top => { const v = clamp((0.85 * VH - (top - y)) / (0.85 * VH), 0, 1.2); return calm.matches ? (v > 0.5 ? 1.2 : 0) : v; });
       const asking = quoteTop - y < VH && quoteEnd - y > 60, telling = stepsEnd - y > 56, now = telling ? 'story' : asking ? 'ask' : '';
@@ -159,20 +193,24 @@
       G.set(cur);
       /* where the garden sits on the page, and where we look from */
       let box, view;
-      if (now === 'story') {
+      if (cut) { box = { x: 0, y: 66, w: W, h: (narrow ? Math.min(hero.offsetHeight + 60, VH) : VH) - 90 }; view = cut.view; if (narrow) view = view.map((v, j) => (j === 2 ? 1 + (v - 1) * 1.35 : v)); }
+      else if (now === 'story') {
         const f = ss(0, 0.8, a[0]), s = stepBox(); box = {}; for (const n in s) box[n] = mix(heroBox[n], s[n], f);
-        view = EYE[0].slice(); b.forEach((v, i) => { const q = ss(0.1, 0.95, v); view = view.map((c, j) => mix(c, EYE[i + 1][j], q)); }); if (cut) view = view.map((c, j) => mix(c, EYE[0][j], cut.out));
-      } else { box = askBox(); view = look && t < lookEnd ? look : ASK; }
-      const aim = view.length > 3 ? view.slice(3).map((c, j) => (narrow ? mix(HOME[j], c, 0.5) : c)) : HOME;
-      if (narrow) view = [view[0], view[1] + 0.03, 1 + (view[2] - 1) * 0.4];
+        view = EYE[0].slice(); a.forEach((v, i) => { const q = ss(0.1, 0.95, v); view = view.map((c, j) => mix(c, EYE[i + 1][j], q)); });
+      } else { box = askBox(); view = look && t < lookEnd ? look : needs.some(on) || !G.crew ? ASK : IDLE; }
+      if (narrow && !cut) view = view.map((v, j) => (j === 1 ? v + 0.03 : j === 2 ? 1 + (v - 1) * (view.length > 3 ? 0.9 : 0.4) : v));
+      const aim = view.length > 3 ? view.slice(3) : HOME;
       if (!drag) { pull *= Math.exp(-dt * 3); spin += pull * dt; if (jump) spin = tilt = 0; }
       const e = jump || calm.matches ? 1 : 1 - Math.exp(-dt * 8), idle = calm.matches ? 0 : 0.09 * Math.sin(t * 0.22);
-      for (const n of ['x', 'y', 'w', 'h']) eye[n] = mix(eye[n], box[n], e);
+      for (const n of ['x', 'y', 'w', 'h']) eye[n] = mix(eye[n], box[n], cut || since < 1.2 ? 1 - Math.exp(-dt * 4) : e); since = cut ? 0 : since + dt;
       spin = clamp(spin, -1.25 - view[0], 1.35 - view[0]);
-      const g = now === 'ask' && !drag && !jump && !calm.matches ? 1 - Math.exp(-dt * 3) : e;
+      const g = (now === 'ask' || cut) && !drag && !jump && !calm.matches ? 1 - Math.exp(-dt * (cut ? 4.5 : 3)) : e;
       eye.az = mix(eye.az, view[0] + spin + idle, g); eye.el = mix(eye.el, clamp(view[1] + tilt, 0.2, 1.1), g); eye.zoom = mix(eye.zoom, view[2], g);
       ['tx', 'ty', 'tz'].forEach((n, j) => { eye[n] = mix(eye[n], aim[j], g); });
       G.view(eye);
+      /* the man: beside the garden and larger while the headline shows, otherwise at work in the yard */
+      const job = cut?.job ?? (now === 'ask' ? chosen() : jobFor(b, cur.dusk));
+      if (G.crew) { G.crew.set(job, dt); G.crew.put(G.crew.job === 'host' && now === 'story' && !cut ? beside() : null); }
       /* name tags and step rail */
       const at = a.reduce((m, v, i) => (v > 0.55 ? i : m), -1);
       rail.forEach((r, i) => (i === at ? r.setAttribute('aria-current', 'step') : r.removeAttribute('aria-current')));
@@ -203,7 +241,7 @@
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; canvas.classList.remove('on'); root.classList.remove('ready'); });
     canvas.addEventListener('webglcontextrestored', () => { lost = false; G.restore(); canvas.classList.add('on'); root.classList.add('ready'); });
     const settle = (t = 3) => { measure(); if (!window.TEST) return; for (let i = 0; i < 90; i++) update(0.05, t); G.render(t); };
-    if (window.TEST) window.rig = { G, update, roll, cur, eye, at: s => { roll(true); for (let i = 0; i < s / 0.05; i++) update(0.05, i * 0.05); G.render(s); } };
+    if (window.TEST) window.rig = { G, update, roll, cur, eye, at: s => { roll(true); for (let i = 0; i < s / 0.05; i++) { update(0.05, i * 0.05); G.crew?.update(i * 0.05, G.state); } G.render(s); } };
     const ink = () => G.scene.userData.ink.color.set(isDark() ? '#fbefc6' : '#12352a'); ink(); night.addEventListener('change', ink); new MutationObserver(ink).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     measure(); update(0, 0); G.render(0);
     canvas.classList.add('on'); root.classList.add('ready');

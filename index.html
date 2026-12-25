@@ -68,9 +68,10 @@ h1{font-size:clamp(38px,4.4vw,68px);line-height:1}
 .turn button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}.turn button:hover{background:#10322a1c}
 .turn #play{display:flex;align-items:center;gap:9px;width:auto;margin-left:12px;padding:0 16px 0 14px;border:2px solid;border-radius:9px;font:inherit}#play b{font-weight:680}#play .end,.playing #play .go{display:none}.playing #play .end{display:inline}
 /* while the film runs the whole screen takes on the colour of each stage */
-.hero,.hero .btn{transition:background-color .8s,color .8s,border-color .8s}.hero.night{--ink:#fff3d0;--wattle:#2a2150;color:#fff3d0}.playing #left,.playing #right{display:none}.playing #hint{font-weight:680;font-size:17px}
+.hero,.hero .btn{transition:background-color .8s,color .8s,border-color .8s}.hero.night{--ink:#fff3d0;--wattle:#2a2150;color:#fff3d0}.hero .say{transition:opacity .45s}.playing .say{opacity:0}.playing #left,.playing #right{display:none}
+.playing .turn{left:max(5vw,18px);bottom:max(26px,4vh);justify-content:space-between;align-items:flex-end}.playing #hint{font-weight:780;font-stretch:116%;font-size:clamp(25px,3.6vw,48px);line-height:1;letter-spacing:-.02em;padding:.32em .5em .36em;border-radius:9px;background:#fffdf6;color:#10322a}.playing #hint:empty{visibility:hidden}.playing .turn #play{border-color:#fffdf6;background:#fffdf6;color:#10322a}
 .poster{position:absolute;z-index:1;right:-1%;top:2%;width:64%;height:92%;object-fit:contain;transition:opacity .7s}.ready .poster{opacity:0}
-@media(max-width:620px){#hint{display:none}.playing #hint{display:inline;font-size:15px}.turn #play{margin-left:4px}}
+@media(max-width:620px){#hint{display:none}.playing #hint{display:inline}.turn #play{margin-left:4px}}
 @media(max-width:980px){.hero{align-items:start;grid-template-rows:auto 1fr;padding-block:30px 0}.hero .say{width:auto}.hero .say>p{margin:14px 0 18px;max-width:52ch}h1{font-size:clamp(35px,7.4vw,56px)}
 .poster{position:relative;inset:auto;width:104%;max-width:none;height:auto;min-height:0;margin:0 -2%;align-self:center}.turn{bottom:4px}.hero .slot{min-height:300px;grid-row:2;grid-column:1}.poster{grid-row:2;grid-column:1}}
 </style>
@@ -269,6 +270,8 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--violet);cur
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="garden-kit.js"></script>
+<script src="crew-model.js"></script>
+<script src="crew.js"></script>
 <script src="garden.js"></script>
 <script src="page.js"></script>
 </body>
