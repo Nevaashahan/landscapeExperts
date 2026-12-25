@@ -66,8 +66,8 @@
 
   /* ---------- small things that move once as they come on screen; without this they are simply there ---------- */
   if (!calm.matches) {
-    const score = $('.score'), num = $('b', score), full = num.textContent, touch = !matchMedia('(hover: hover) and (pointer: fine)').matches, ideas = $$('.idea').map(card => [card, $('img', card)]);
-    const count = ms0 => requestAnimationFrame(function step(ms) { const t = clamp((ms - (ms0 ??= ms)) / 1100); num.textContent = t < 1 ? (full * (1 - (1 - t) ** 3)).toFixed(1) : full; if (t < 1) requestAnimationFrame(step); });
+    const score = $('.score'), num = $('b', score), full = () => num.dataset.v || '5.0', touch = !matchMedia('(hover: hover) and (pointer: fine)').matches, ideas = $$('.idea').map(card => [card, $('img', card)]);
+    const count = ms0 => requestAnimationFrame(function step(ms) { const t = clamp((ms - (ms0 ??= ms)) / 1100); num.textContent = t < 1 ? (full() * (1 - (1 - t) ** 3)).toFixed(1) : full(); if (t < 1) requestAnimationFrame(step); });
     const shows = [{ el: $('#cal') }, { el: score, arm: () => { num.textContent = '0.0'; }, go: count }];
     let queued = false;
     const look = () => {
@@ -229,7 +229,7 @@
     function frame(ms) {
       requestAnimationFrame(frame);
       const dt = Math.min(0.05, (ms - last) / 1000 || 0.016), real = ms - last; last = ms;
-      if (document.hidden || lost) return; clock += calm.matches ? 0 : dt;
+      if (document.hidden || lost || root.classList.contains('paused')) return; clock += calm.matches ? 0 : dt;
       /* phones: half rate while nothing is moving but leaves and water */
       if (small && !drag && film < 0 && scrollY === seen && zone === 'story' && (odd = !odd)) return; seen = scrollY;
       if (!update(dt, clock)) { frames = 0; return; }
