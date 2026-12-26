@@ -261,10 +261,10 @@
     me.ratio = best => (sharp() ? best : Math.max(Math.min(best, me.level > 2 ? 1 : 1.4), best * CUT[me.level]));
     me.frame = (gap, now, still) => {
       if (still !== me.still) { me.still = still; bag = []; }
-      if (gap > 250 && ++long < 8) { bag = []; return; } if (gap <= 250) long = 0; else bag = Array(44).fill(gap);      // one long gap is a tab switch, eight in a row is a very slow device
+      if (gap > 800 || (gap > 250 && ++long < 8)) { bag = []; return; } if (gap <= 250) long = 0; else bag = Array(44).fill(gap);      // one long gap is a tab switch and about one a second is a covered window; eight gaps in between are a very slow device
       bag.push(gap); if (bag.length < 45) return;
       const mid = bag.slice(10).sort((a, b) => a - b)[17], full = sharp(); bag = []; if (full) me.full = mid;
-      if (mid > 38) { if (full ? !me.level : me.level < 3) { me.level++; again = now + 15000 * 2 ** Math.min(tries++, 4); } }
+      if (mid > 38) { if (full ? !me.level : me.level < 3) { me.level++; again = now + 15000 * 2 ** Math.min(tries++, 2); } }
       else if (me.level && now > again) { if (me.full >= 60) me.full = 0; else if (mid < 21) me.level--; }
     };
     return me;
