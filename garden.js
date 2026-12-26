@@ -766,7 +766,7 @@
     /* ---------- camera: fits the yard inside a rectangle of the page ---------- */
     const eye = { x: 0, y: 0, w: 600, h: 500, az: -0.5, el: 0.56, zoom: 1, tx: 0, ty: 0.35, tz: 0 };
     let cw = 1, ch = 1;
-    function resize(w, h, ratio) { cw = w; ch = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); U.px.value = ratio * h * 0.09; dirty = true; }
+    function resize(w, h, ratio) { if (w !== cw || h !== ch) dirty = true; cw = w; ch = h; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); U.px.value = ratio * h * 0.09; }
     function view(v) {
       Object.assign(eye, v);
       const half = Math.tan(cam.fov * Math.PI / 360), mpp = Math.max(21.4 / eye.w, 17.2 / eye.h) / eye.zoom, d = mpp * ch / (2 * half);

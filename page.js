@@ -159,13 +159,18 @@
     const tags = Object.entries(TAGS).flatMap(([i, list]) => list.map(([t, x, y, z], n) => { const el = document.createElement('span'); el.textContent = t; $('#tags').append(el); return { el, i: +i, n, p: [x, y, z] }; }));
     let W = 1, H = 1, VH = 1, narrow = false, tops = [], heroBox = {}, quoteTop = 0, quoteEnd = 0, stepsEnd = 0, ratio = 1;
     const cur = { ...FULL }, eye = { x: 0, y: 0, w: 1, h: 1, az: EYE[0][0], el: EYE[0][1], zoom: 1, tx: 0, ty: 0.35, tz: 0 };
-    let spin = 0, tilt = 0, pull = 0, zone = '', first = true, last = 0, clock = 0, slow = 0, frames = 0, checked = 0;
+    let spin = 0, tilt = 0, pull = 0, zone = '', first = true, last = 0, clock = 0, seenAt = 0, wasY = -1, thinned = false;
+    const pace = pacer();
 
     function measure() {
       W = canvas.clientWidth; H = canvas.clientHeight; VH = innerHeight; narrow = W <= 980;
       const y = scrollY, at = el => el.getBoundingClientRect().top + y; tops = steps.map(at); quoteTop = at(quote); quoteEnd = quoteTop + quote.offsetHeight; stepsEnd = tops[5] + steps[5].offsetHeight;
       if (narrow) { const t = at(slot); heroBox = { x: -W * 0.01, y: t - 6, w: W * 0.99, h: Math.max(270, Math.min(hero.offsetTop + hero.offsetHeight, VH) - t - 26) }; } else heroBox = { x: W * 0.36, y: 46, w: W * 0.63, h: VH - 60 };
-      const want = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (W * H))) * (slow ? 0.7 ** slow : 1);
+      sharpen();
+    }
+    /* full sharpness is two dots per screen point (one and a half on older screens), as long as that is not a silly number of dots */
+    function sharpen() {
+      const want = pace.ratio(Math.min(Math.max(devicePixelRatio || 1, small ? 1 : 1.5), 2, Math.sqrt(6e6 / (W * H))));
       if (canvas.width !== Math.floor(W * want) || canvas.height !== Math.floor(H * want)) { ratio = want; G.resize(W, H, ratio); }
     }
     const stepBox = () => (narrow ? { x: 0, y: 62, w: W, h: VH * 0.43 } : { x: W * 0.385, y: 54, w: W * 0.605, h: VH - 104 });
@@ -229,15 +234,14 @@
     function frame(ms) {
       requestAnimationFrame(frame);
       const dt = Math.min(0.05, (ms - last) / 1000 || 0.016), real = ms - last; last = ms;
-      if (document.hidden || lost || root.classList.contains('paused')) return; clock += calm.matches ? 0 : dt;
+      if (document.hidden || lost || root.classList.contains('paused')) { pace.forget(); return; } clock += calm.matches ? 0 : dt;
       /* phones: half rate while nothing is moving but leaves and water */
       if (small && !drag && film < 0 && scrollY === seen && zone === 'story' && (odd = !odd)) return; seen = scrollY;
-      if (!update(dt, clock)) { frames = 0; return; }
-      G.render(clock);
-      /* if the device is struggling, draw fewer pixels and less grass rather than stutter */
-      if (++frames > 20 && checked < 3) { slowSum += real; if (frames === 70) { frames = 0; checked++; if (slowSum / 50 > 30) { slow++; const g = G.scene.userData.grass; g.count = Math.floor(g.count * 0.65); measure(); } slowSum = 0; } }
+      if (!update(dt, clock)) { pace.forget(); return; }
+      if (drag || film >= 0 || Math.abs(pull) > 0.03 || scrollY !== wasY) seenAt = ms; wasY = scrollY; pace.frame(real, ms, ms - seenAt > 350); sharpen(); G.render(clock);
+      if (pace.level > 1 && !thinned) { thinned = true; const g = G.scene.userData.grass; g.count = Math.floor(g.count * 0.65); }
     }
-    let slowSum = 0, lost = false, seen = -1, odd = false;
+    let lost = false, seen = -1, odd = false;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; canvas.classList.remove('on'); root.classList.remove('ready'); });
     canvas.addEventListener('webglcontextrestored', () => { lost = false; G.restore(); canvas.classList.add('on'); root.classList.add('ready'); });
     const settle = (t = 3) => { measure(); if (!window.TEST) return; for (let i = 0; i < 90; i++) update(0.05, t); G.render(t); };
@@ -247,6 +251,23 @@
     canvas.classList.add('on'); root.classList.add('ready');
     addEventListener('resize', measure); new ResizeObserver(measure).observe(document.body); document.fonts?.ready.then(measure);
     if (window.TEST) window.settle = settle; else requestAnimationFrame(frame);
+  }
+  /* Decides how sharp the 3D is drawn. When the garden is still it is drawn at full sharpness. If a slow device stutters while things
+     move, it is drawn a little softer until they stop, and the full sharpness is tried again later. Gaps from switching tabs don't count. */
+  function pacer() {
+    const CUT = [1, 0.8, 0.65, 0.5], me = { level: 0, still: true, full: 0 }; let bag = [], again = 0, tries = 0, long = 0;
+    const sharp = () => me.still && me.full < 60;
+    me.forget = () => { bag = []; };
+    me.ratio = best => (sharp() ? best : Math.max(Math.min(best, me.level > 2 ? 1 : 1.4), best * CUT[me.level]));
+    me.frame = (gap, now, still) => {
+      if (still !== me.still) { me.still = still; bag = []; }
+      if (gap > 250 && ++long < 8) { bag = []; return; } if (gap <= 250) long = 0; else bag = Array(44).fill(gap);      // one long gap is a tab switch, eight in a row is a very slow device
+      bag.push(gap); if (bag.length < 45) return;
+      const mid = bag.slice(10).sort((a, b) => a - b)[17], full = sharp(); bag = []; if (full) me.full = mid;
+      if (mid > 38) { if (full ? !me.level : me.level < 3) { me.level++; again = now + 15000 * 2 ** Math.min(tries++, 4); } }
+      else if (me.level && now > again) { if (me.full >= 60) me.full = 0; else if (mid < 21) me.level--; }
+    };
+    return me;
   }
   if (window.TEST) boot(); else requestAnimationFrame(() => setTimeout(boot, 40));
 }
